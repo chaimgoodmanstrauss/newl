@@ -96,6 +96,7 @@ const controls = (() => {
     if (!c.enabled) return;
     drag = { id: e.pointerId, mode: e.button === 0 ? 'rotate' : e.button === 1 ? 'dolly' : 'pan', x: e.clientX, y: e.clientY };
     canvas.setPointerCapture(e.pointerId);
+    canvas.style.cursor = 'grabbing';
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id || !c.enabled) return;
@@ -120,7 +121,7 @@ const controls = (() => {
     camera.position.copy(c.target).add(off);
     pointer.moved = true;
   });
-  const end = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+  const end = (e) => { if (drag && e.pointerId === drag.id) { drag = null; pointer.moved = true; } };
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
   canvas.addEventListener('wheel', (e) => {
@@ -695,13 +696,20 @@ function placeCursor(point, normal) {
   cursor.visible = true;
 }
 
+// mouse pointer: an open hand where a drag would orbit, a closed hand while orbiting
+function setCanvasCursor(c) { if (canvas.style.cursor !== c) canvas.style.cursor = c; }
 function hoverCursor() {
-  if (stroke?.tool === 'grab' || stroke?.tool === 'vertex') return;
+  if (stroke?.tool === 'grab' || stroke?.tool === 'vertex') { setCanvasCursor(''); return; }
   edgeHi.visible = false;
-  if (!pointer.inside || orbitOverride || (pointer.buttons && !stroke)) { cursor.visible = false; return; }
-  if (stroke) return; // airbrush places it
+  if (!pointer.inside || orbitOverride || (pointer.buttons && !stroke)) {
+    cursor.visible = false;
+    if (!stroke) setCanvasCursor(pointer.buttons ? 'grabbing' : 'grab');
+    return;
+  }
+  if (stroke) { setCanvasCursor(''); return; } // airbrush places it
   const hit = pick();
-  if (!hit) { cursor.visible = false; return; }
+  if (!hit) { cursor.visible = false; setCanvasCursor('grab'); return; }
+  setCanvasCursor('');
   if (ui.tool === 'flip') { cursor.visible = false; showEdge(hit); return; }
   if (ui.tool === 'subdivide') { cursor.visible = false; showTriangle(hit); return; }
   if (ui.tool === 'delvert') { cursor.visible = false; showStar(hit); return; }
@@ -886,6 +894,23 @@ $('preset').addEventListener('change', (e) => {
   setState(C.presetState(name, state));
   toast(`Started from “${name}” (undo to go back)`);
 });
+document.querySelectorAll('#presetBtns button').forEach((b) => b.addEventListener('click', async () => {
+  const name = b.dataset.preset;
+  let s = null;
+  if (name === 'curvy') s = C.presetState('bumps', 16);
+  else {
+    try { s = stateFromJSON(await (await fetch(`presets/${name}.json`)).json()); } catch { /* reported below */ }
+  }
+  if (!s) { toast(`Could not load “${b.textContent}”`); return; }
+  pushUndo();
+  setState(s);
+  // polyhedral presets: flat facets; curvy: smooth. No preset shows the mesh edges.
+  ui.flat = name !== 'curvy';
+  ui.wire = false;
+  solidMat.flatShading = ui.flat; solidMat.needsUpdate = true;
+  refreshInstances(); syncControls(); saveUI();
+  toast(`${b.textContent} (undo to go back)`);
+}));
 $('saveJson').addEventListener('click', () => download('ltile-decorations.json', JSON.stringify(stateToJSON(state)), 'application/json'));
 $('loadJson').addEventListener('click', () => $('fileIn').click());
 $('fileIn').addEventListener('change', async (e) => {
@@ -900,12 +925,12 @@ $('fileIn').addEventListener('change', async (e) => {
   toast(`Loaded ${f.name}`);
 });
 $('saveStl').addEventListener('click', () => exportStl('view'));
-// menu open/closed state persists across sessions; first visit: only the first menu (Show) is open
+// menu open/closed state persists across sessions; first visit: Show and Presets are open
 const SECTIONS_KEY = 'newl.sections.v1';
 const sectionState = store.get(SECTIONS_KEY) || {};
 document.querySelectorAll('details.sec').forEach((d, i) => {
   const name = d.querySelector('summary').textContent;
-  d.open = name in sectionState ? !!sectionState[name] : i === 0;
+  d.open = name in sectionState ? !!sectionState[name] : name === 'Show' || name === 'Presets';
   d.addEventListener('toggle', () => { sectionState[name] = d.open; store.set(SECTIONS_KEY, sectionState); });
 });
 
@@ -914,9 +939,9 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if ((e.metaKey || e.ctrlKey) && k === 'y') { e.preventDefault(); redo(); return; }
-  if (e.metaKey || e.ctrlKey || e.altKey) { if (e.key === 'Alt') orbitOverride = true; return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) { if (e.key === 'Alt') { orbitOverride = true; pointer.moved = true; } return; }
   pointer.shift = e.shiftKey;
-  if (e.key === ' ') { orbitOverride = true; cursor.visible = false; e.preventDefault(); return; }
+  if (e.key === ' ') { orbitOverride = true; cursor.visible = false; pointer.moved = true; e.preventDefault(); return; }
   const tools = { g: 'grab', f: 'flatten', v: 'vertex', e: 'flip', d: 'subdivide', x: 'delvert' };
   if (tools[k]) setTool(tools[k]);
   else if (k === '1') setView('deco');
@@ -931,7 +956,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   pointer.shift = e.shiftKey;
-  if (e.key === ' ' || e.key === 'Alt') orbitOverride = false;
+  if (e.key === ' ' || e.key === 'Alt') { orbitOverride = false; pointer.moved = true; }
 });
 window.addEventListener('blur', () => { orbitOverride = false; endStroke(); });
 

@@ -33,6 +33,17 @@ Where two decorations sit face to face on the same unit square (every interior f
 - Square edges are pinned, so neighbouring decorations always meet; brush weights taper to zero near them.
 - Brushes act in world space on every decoration of the touched tile and are mapped back into the stored a / c frames.
 
+## Presets
+
+The **Presets** menu loads a starting decoration (undoable). *Curvy* is the built-in `bumps` state (16 × 16), also the first-visit default. Loading any other preset turns on Flat facets, loading Curvy turns it off; every preset turns Show mesh off. The others are version 2 state files in `presets/`, extracted (2026-12-05) from STL models by cutting each model along the 24 unit-square edges, mapping each piece back to the a / c frame, and checking every copy agrees:
+
+- **Mostert A**: `Research/prepreprints/chair44/mostert_chair44.stl` (Pieter Mostert's design; scale 1/3, axes (x,y,z) → (z,x,y), a rotation). Its "fixed" copy (`mostert_chair44_fixed.stl` = `MathWork/tiles/Chair44/chair44_Mostert.stl`) was not used: the repair moved vertices by 0.002.
+- **Mostert B**: the same model mirrored (axes y ↔ z). It fits the substitution equally well and comes out as Mostert A with every dent and bump swapped.
+- **Arrowed**: `arrowedchair44_fixed.stl` (shifted +0.0005 to undo the repair offset).
+- **Another chair 44**: `three d models/another chair 44.stl`, rounded to half-integers. a is a pyramid with its apex 0.5 out over an edge midpoint, c is flat; the walls meet neighbouring faces, so the tile has zero-volume back-to-back faces (seen as shimmer in the view).
+
+Where an STL has a local defect (a zero-volume fold in Mostert's file near one socket edge; 5 triangles on the socket face of the arrowed file), the preset uses the decoration shared by all the other copies.
+
 ## Blender version (tile view only)
 
 `blender/newl_tile.py` (`blender` is a symlink to `blender python/cgsBlenderPythonLibrary/newl_tile`, where the files live; `basic.py` there loads and registers it) — or run it from Blender's Scripting workspace; panel in the 3D viewport sidebar (N) > **Newl**.
@@ -51,4 +62,4 @@ Test: `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --p
 
 Renamed (2026-10-29): the app is now served at `https://chaimgoodmanstrauss.com/chair44-drawer/` (deployed to `public_html/apps/chair44-drawer/` by `./deploy.sh`). It was previously `/newl/` and `/ltile/`; both old URLs 301-redirect to the new one via the redirect lines in `../update-htaccess.sh`. Local folder name stays `newl`.
 
-**Cache-busting:** `index.html` loads `js/app.js` and `css/style.css` with a `?v=` tag. Change the tag only when a deploy leaves browsers or Cloudflare serving a stale script or stylesheet (symptom: errors from the old code after a deploy); otherwise leave it.
+**Cache-busting:** `index.html` loads `js/app.js` and `css/style.css` with a `?v=` tag. Bump the tag (to the current `YYYYMMDDhhmm`) whenever `css/style.css` or `js/app.js` changes: Cloudflare and browsers cache both for 4 hours (`cache-control: max-age=14400`), so without a new tag the old stylesheet/script keeps being served after a deploy, and Chrome can keep the old one even on localhost.

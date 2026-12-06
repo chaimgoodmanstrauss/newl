@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chair44</title>
-<link rel="stylesheet" href="css/style.css?v=202610292041">
+<link rel="stylesheet" href="css/style.css?v=20261206084443">
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three/three.module.js",
@@ -33,6 +33,23 @@
     </details>
 
     <details class="sec">
+      <summary>Presets</summary>
+      <div class="btns col" id="presetBtns">
+        <button data-preset="curvy">Curvy</button>
+        <button data-preset="mostert-a">Mostert A</button>
+        <button data-preset="mostert-b">Mostert B</button>
+        <button data-preset="arrowed">Arrowed</button>
+        <button data-preset="another-chair-44">Another chair 44</button>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary>Display</summary>
+      <label class="check"><input type="checkbox" id="flat"> Flat facets</label>
+      <label class="check"><input type="checkbox" id="wire"> Show mesh</label>
+    </details>
+
+    <details class="sec">
       <summary>Sculpt</summary>
       <div class="seg tools" id="toolSeg">
         <button data-tool="grab" title="Grab: drag the surface around (G)">Grab</button>
@@ -49,7 +66,7 @@
     </details>
 
     <details class="sec">
-      <summary>Reset Mesh</summary>
+      <summary>Mesh Controls</summary>
       <label class="row">Grid resolution
         <select id="res">
           <option value="2">2 × 2 (polyhedron)</option><option value="3">3 × 3</option><option value="4">4 × 4</option>
@@ -67,13 +84,7 @@
     </details>
 
     <details class="sec">
-      <summary>Display</summary>
-      <label class="check"><input type="checkbox" id="flat"> Flat facets</label>
-      <label class="check"><input type="checkbox" id="wire"> Show mesh</label>
-    </details>
-
-    <details class="sec">
-      <summary>File</summary>
+      <summary>Load / Save / Print</summary>
       <div class="btns">
         <button id="saveStl" title="Binary STL of what is shown">Save STL</button>
       </div>
@@ -88,9 +99,18 @@
 
   <main id="stage">
     <canvas id="view"></canvas>
+    <div id="title">
+      <div class="big">The Chair44</div>
+      <div class="sub">strongly aperiodic monotile</div>
+      <div id="titleLinks">
+        <a href="https://arxiv.org/abs/2609.19214" target="_blank" rel="noopener">Tsiokos's original paper</a>
+        <a href="https://arxiv.org/abs/2609.24779" target="_blank" rel="noopener">Chaim's write up</a>
+        <a href="https://chaimgoodmanstrauss.com/" target="_blank" rel="noopener">More about the Chair44</a>
+      </div>
+    </div>
     <div id="toast"></div>
   </main>
 </div>
-<script type="module" src="js/app.js?v=202610292041"></script>
+<script type="module" src="js/app.js?v=20261206084443"></script>
 </body>
 </html>
