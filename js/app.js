@@ -1,7 +1,7 @@
 // Interactive editor for the a/b/c decorations of the 3D chair ("l-tile").
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import * as C from './core.js?v=20261206143100';
+import * as C from './core.js?v=20261208102505';
 
 const $ = (id) => document.getElementById(id);
 const STATE_KEY = 'newl.decorations.v1';
@@ -20,7 +20,7 @@ const store = {
 
 const ui = Object.assign({
   view: 'tile', level: 1, explode: 0, peel: 0, tool: 'grab', radius: 0.3, strength: 0.5,
-  colorBy: 'auto', snapStep: 0.5, cancel: true, invertOrbit: false, flat: false, wire: false, outlines: true, backfaces: true,
+  colorBy: 'auto', snapStep: 0.5, cancel: true, invertOrbit: false, flat: false, wire: false, distinct: true, outlines: true, backfaces: true,
 }, store.get(UI_KEY) || {}, { radius: 0.3, strength: 0.5, colorBy: 'auto', snapStep: 0.5, cancel: true, invertOrbit: false, outlines: true, backfaces: true });
 if (ui.view !== 'tiling') ui.explode = 0;
 
@@ -260,8 +260,10 @@ function displayMatrix(r) {
 
 const toThree = (M) => new THREE.Matrix4().set(...M[0], ...M[1], ...M[2], ...M[3]);
 
+// Distinguish decorations on: a, b, c in their own colours (in the tiling, mixed into each tile's hue);
+// off: every decoration of a tile in that tile's one colour
 function colorFor(r) {
-  const mode = ui.view === 'tiling' ? 'tile' : 'type';
+  const mode = !ui.distinct ? 'tile' : ui.view === 'tiling' ? 'both' : 'type';
   if (mode === 'type') return TYPE_COLOR[r.type];
   const hue = (r.tile * 0.618034) % 1;
   const col = new THREE.Color().setHSL(hue, 0.42, 0.6);
@@ -945,6 +947,7 @@ function syncControls() {
   $('explodeVal').textContent = Math.round(ui.explode * 100) + '%';
   $('flat').checked = ui.flat;
   $('wire').checked = ui.wire;
+  $('distinct').checked = ui.distinct;
   $('res').value = String(state.n);
 }
 
@@ -968,6 +971,7 @@ $('peel').addEventListener('input', (e) => { ui.peel = +e.target.value; refreshI
 $('explode').addEventListener('input', (e) => { ui.explode = +e.target.value; refreshInstances(); syncControls(); saveUI(); });
 $('flat').addEventListener('change', (e) => { setFlat(e.target.checked); saveUI(); });
 $('wire').addEventListener('change', (e) => { ui.wire = e.target.checked; refreshInstances(); saveUI(); });
+$('distinct').addEventListener('change', (e) => { ui.distinct = e.target.checked; refreshInstances(); saveUI(); });
 $('undo').addEventListener('click', undo);
 $('redo').addEventListener('click', redo);
 $('res').addEventListener('change', (e) => {
