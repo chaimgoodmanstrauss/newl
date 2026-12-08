@@ -21,6 +21,10 @@ Grid resolution 2×2–6×6 gives a coarse mesh; tick **Flat facets** (H) for fa
 
 Where two decorations sit face to face on the same unit square (every interior face of a tiling is an a|b or c|c pair) their surfaces coincide exactly, so the pair is dropped from display and from the STL "view" export (checkbox *Cancel glued faces*, on by default; the meshes themselves are untouched). Level 2 drops 1152 of 1536 decorations. Matching uses a 1e-4 coordinate tolerance (`cancelCoincident` in `js/core.js`), so exploding the tiles apart stops the cancellation. Because both faces share the same triangulation the removed region is a whole face; no partial-overlap remeshing is done.
 
+## Back-to-back cancellation (within a tile)
+
+Where two faces of one tile's own surface lie in the same plane facing opposite ways, their overlap encloses no volume and cancels (`cancelBackToBack` in `js/core.js`, `computeBackToBack` in `js/app.js`). It is computed once in the tile frame from the current a / c meshes (on load, preset, undo, stroke end) and applied to every tile: the affected decorations are drawn from cut copies, the cancelled planes are drawn light grey and translucent, and the STL export leaves them out. Internal faces between tiles are not considered (they are handled by glued-face cancellation). Another chair 44 has 16 such planes (area 2 per side, volume unchanged); Mostert A/B have one. The instanced copies of cut decorations are kept invisible for picking.
+
 ## Data notes
 
 - **Chair44decorationtransforms labels are permuted.** Taken literally, with a bounded by `{{-1,0,0},{0,0,0},{0,1,0},{-1,1,0}}` and c by the unit square, three squares land outside the tile and three pairs overlap. Relabelling the given entries **a→c, b→a, c→b** makes all 24 unit squares of the tile covered exactly once, sends local +z outward everywhere, and in the tiling makes every interior face an a|b pair (W_a = W_b·S) or a c|c pair (W₁ = W₂·S). See `CHAIR_RELABEL` in `js/core.js`.
@@ -62,4 +66,4 @@ Test: `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --p
 
 Renamed (2026-10-29): the app is now served at `https://chaimgoodmanstrauss.com/chair44-drawer/` (deployed to `public_html/apps/chair44-drawer/` by `./deploy.sh`). It was previously `/newl/` and `/ltile/`; both old URLs 301-redirect to the new one via the redirect lines in `../update-htaccess.sh`. Local folder name stays `newl`.
 
-**Cache-busting:** `index.html` loads `js/app.js` and `css/style.css` with a `?v=` tag. Bump the tag (to the current `YYYYMMDDhhmm`) whenever `css/style.css` or `js/app.js` changes: Cloudflare and browsers cache both for 4 hours (`cache-control: max-age=14400`), so without a new tag the old stylesheet/script keeps being served after a deploy, and Chrome can keep the old one even on localhost.
+**Cache-busting:** `index.html` loads `js/app.js` and `css/style.css` with a `?v=` tag. Bump the tag (to the current `YYYYMMDDhhmm`) whenever `css/style.css` or `js/app.js` changes: Cloudflare and browsers cache both for 4 hours (`cache-control: max-age=14400`), so without a new tag the old stylesheet/script keeps being served after a deploy, and Chrome can keep the old one even on localhost. `app.js` imports `./core.js?v=…` with the same tag, so bump it in both files: `sed -i '' -E "s/\?v=[0-9]+/?v=$V/g" index.html js/app.js`.

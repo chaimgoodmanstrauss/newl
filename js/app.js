@@ -1,7 +1,7 @@
 // Interactive editor for the a/b/c decorations of the 3D chair ("l-tile").
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import * as C from './core.js';
+import * as C from './core.js?v=20261206143100';
 
 const $ = (id) => document.getElementById(id);
 const STATE_KEY = 'newl.decorations.v1';
@@ -147,6 +147,14 @@ solidMat.onBeforeCompile = (sh) => {
     .replace('#include <color_fragment>',
       '#include <color_fragment>\nif (!gl_FrontFacing) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.06, 0.3), uBackTint); diffuseColor.a *= mix(1.0, 0.25, step(0.001, uBackTint)); }');
 };
+// decorations with cancelled back-to-back parts are drawn from cut copies (vertex colours); the
+// instanced copies of those decorations stay only for picking (ghostMat draws nothing)
+const cutMat = solidMat.clone();
+cutMat.vertexColors = true;
+cutMat.onBeforeCompile = solidMat.onBeforeCompile;
+const ghostMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+const finMat = new THREE.MeshBasicMaterial({ color: 0xe4e7ec, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+function setFlat(on) { ui.flat = on; for (const m of [solidMat, cutMat]) { m.flatShading = on; m.needsUpdate = true; } }
 const wireMat = new THREE.MeshBasicMaterial({ color: 0x000000, wireframe: true, transparent: true, opacity: 0.25, depthWrite: false });
 const lineMat = new THREE.LineBasicMaterial({ color: 0x10131a, transparent: true, opacity: 0.55 });
 const dashMat = new THREE.LineDashedMaterial({ color: 0x10131a, dashSize: 0.04, gapSize: 0.03, transparent: true, opacity: 0.6 });
@@ -226,7 +234,7 @@ function buildLayout() {
     C.placements(L.level).forEach((T, ti) => {
       const c = C.applyPt(T, C.LTILE_CENTROID);
       L.tiles.push({ T, off: c.map((v, k) => v - patchC[k]), key: c[0] + c[1] + c[2] + 1e-3 * ti });
-      for (const [type, M] of C.CHAIR) L.recs.push({ type, tile: ti, M: C.mul(T, M) });
+      C.CHAIR.forEach(([type, M], ci) => L.recs.push({ type, tile: ti, ci, M: C.mul(T, M) }));
     });
   }
   for (const r of L.recs) r.det = C.det3(r.M) > 0 ? 1 : -1;
@@ -262,7 +270,7 @@ function colorFor(r) {
 }
 
 function rebuildMeshes() {
-  for (const m of meshes) { world.remove(m.solid, m.wire); m.solid.dispose(); m.wire.dispose(); }
+  for (const m of meshes) { world.remove(m.solid, m.wire, m.ghost); m.solid.dispose(); m.wire.dispose(); m.ghost.dispose(); }
   meshes = [];
   layout = buildLayout();
   world.scale.setScalar(layout.scale);
@@ -280,8 +288,11 @@ function rebuildMeshes() {
       wire.frustumCulled = false;
       wire.renderOrder = 1; // draw after every solid; both are transparent, so otherwise camera-dependent depth sorting hides the mesh
       wire.raycast = () => {};
-      meshes.push({ type, sign, solid, wire, recs: [] });
-      world.add(solid, wire);
+      const ghost = new THREE.InstancedMesh(g, ghostMat, cap);
+      ghost.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      ghost.frustumCulled = false;
+      meshes.push({ type, sign, solid, wire, ghost, recs: [] });
+      world.add(solid, wire, ghost);
     }
   refreshInstances();
 }
@@ -295,7 +306,72 @@ function surfaceSig(r) {
 }
 
 const wireOn = () => ui.wire || MESH_TOOLS.includes(ui.tool);
-function updateWire() { for (const m of meshes) m.wire.visible = wireOn(); }
+function updateWire() { for (const m of meshes) m.wire.visible = wireOn(); if (cutGroup.userData.wire) cutGroup.userData.wire.visible = wireOn(); }
+
+// ------------------------------------------------------------------ back-to-back cancellation
+// Within one tile's surface, coplanar faces facing opposite ways cancel where they overlap (zero
+// volume). Computed once in the tile frame and applied to every tile; dropped from the STL and drawn
+// as light grey translucent planes. Internal faces between tiles are not considered.
+let backToBack = null; // { cuts: Map(chair index -> [polygons, tile frame]), fins: [polygons, tile frame] }
+const cutGroup = new THREE.Group();
+world.add(cutGroup);
+
+function computeBackToBack() {
+  const tris = [], owner = [];
+  const local = { a: decoTriangles('a'), b: decoTriangles('b'), c: decoTriangles('c') };
+  C.CHAIR.forEach(([type, M], ci) => {
+    const flip = C.det3(M) < 0;
+    for (const t of local[type]) { const p = t.map((v) => C.applyPt(M, v)); tris.push(flip ? [p[0], p[2], p[1]] : p); owner.push(ci); }
+  });
+  const { cut, fins } = C.cancelBackToBack(tris);
+  if (!fins.length) { backToBack = null; return; }
+  const touched = new Set([...cut.keys()].map((t) => owner[t]));
+  const cuts = new Map();
+  tris.forEach((t, i) => {
+    if (!touched.has(owner[i])) return;
+    if (!cuts.has(owner[i])) cuts.set(owner[i], []);
+    cuts.get(owner[i]).push(...(cut.has(i) ? cut.get(i) : [t]));
+  });
+  backToBack = { cuts, fins };
+}
+const tileMatOf = (r) => C.mul(displayMatrix(r), C.invAffine(C.CHAIR[r.ci][1]));
+const isCut = (r) => backToBack && ui.view !== 'deco' && backToBack.cuts.has(r.ci);
+function fanInto(out, polys, T) {
+  const flip = C.det3(T) < 0;
+  for (const P of polys) {
+    const Q = P.map((p) => C.applyPt(T, p));
+    for (let k = 1; k + 1 < Q.length; k++) out.push(flip ? [Q[0], Q[k + 1], Q[k]] : [Q[0], Q[k], Q[k + 1]]);
+  }
+}
+function rebuildCutGroup(cutRecs) {
+  for (const o of [...cutGroup.children]) { cutGroup.remove(o); o.geometry.dispose(); }
+  cutGroup.userData.wire = null;
+  if (!cutRecs.length) return;
+  const pos = [], col = [], tiles = new Map();
+  for (const r of cutRecs) {
+    const T = tileMatOf(r), tris = [];
+    fanInto(tris, backToBack.cuts.get(r.ci), T);
+    const c = colorFor(r);
+    for (const t of tris) for (const p of t) { pos.push(...p); col.push(c.r, c.g, c.b); }
+    if (!tiles.has(r.tile)) tiles.set(r.tile, T);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const solid = new THREE.Mesh(g, cutMat), wire = new THREE.Mesh(g, wireMat);
+  solid.raycast = wire.raycast = () => {};
+  wire.renderOrder = 1; wire.visible = wireOn();
+  const fp = [];
+  for (const T of tiles.values()) { const tris = []; fanInto(tris, backToBack.fins, T); for (const t of tris) for (const p of t) fp.push(...p); }
+  const fg = new THREE.BufferGeometry();
+  fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
+  const fin = new THREE.Mesh(fg, finMat);
+  fin.raycast = () => {};
+  fin.renderOrder = 2;
+  cutGroup.add(solid, wire, fin);
+  cutGroup.userData.wire = wire;
+}
 
 function refreshInstances() {
   const hidden = hiddenTiles();
@@ -304,24 +380,32 @@ function refreshInstances() {
   const gone = ui.cancel && ui.view !== 'deco' ? C.cancelCoincident(visibleRecs, displayMatrix, surfaceSig) : new Set();
   cancelledCount = gone.size;
   shownRecs = [];
+  const cutRecs = [];
   for (const m of meshes) {
-    let k = 0;
+    let k = 0, kg = 0;
     m.recs = [];
+    m.ghostRecs = [];
     for (const r of visibleRecs) {
       if (r.type !== m.type || r.det !== m.sign || gone.has(r)) continue;
+      if (isCut(r)) { m.ghost.setMatrixAt(kg++, r.W); m.ghostRecs.push(r); cutRecs.push(r); continue; }
       m.solid.setMatrixAt(k, r.W);
       m.solid.setColorAt(k, colorFor(r));
       m.recs.push(r);
       k++;
     }
+    m.ghost.count = kg;
+    m.ghost.instanceMatrix.needsUpdate = true;
+    m.ghost.boundingSphere = null;
+    m.ghost.userData.recs = m.ghostRecs;
     m.solid.count = m.wire.count = k;
     m.solid.instanceMatrix.needsUpdate = true;
     m.solid.instanceColor.needsUpdate = true;
     m.solid.boundingSphere = null;
     m.solid.userData.recs = m.recs;
     m.wire.visible = wireOn();
-    shownRecs.push(...m.recs);
+    shownRecs.push(...m.recs, ...m.ghostRecs);
   }
+  rebuildCutGroup(cutRecs);
   rebuildExtras(hidden);
   updateStats();
 }
@@ -394,7 +478,7 @@ let stroke = null;
 
 function pick() {
   raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects(meshes.map((m) => m.solid), false);
+  const hits = raycaster.intersectObjects(meshes.flatMap((m) => [m.solid, m.ghost]), false);
   if (!hits.length) return null;
   const h = hits[0];
   const rec = h.object.userData.recs[h.instanceId];
@@ -556,8 +640,9 @@ function pushUndo() {
 function setState(s) {
   const topoChanged = !C.sameTopology(s, state);
   state = s;
+  computeBackToBack();
   if (topoChanged) { buildGeometries(); rebuildMeshes(); }
-  else syncGeometry(new Set(['a', 'c']));
+  else { syncGeometry(new Set(['a', 'c'])); refreshInstances(); }
   $('res').value = String(state.n);
   saveState();
   updateUndoButtons();
@@ -654,7 +739,7 @@ function endStroke(e) {
   if (canvas.hasPointerCapture(stroke.pointerId)) canvas.releasePointerCapture(stroke.pointerId);
   controls.enabled = true;
   if (!stroke.changed && !stroke.click) { undoStack.pop(); updateUndoButtons(); }
-  else if (stroke.changed) saveState();
+  else if (stroke.changed) { saveState(); computeBackToBack(); refreshInstances(); }
   stroke = null;
 }
 canvas.addEventListener('pointerup', endStroke);
@@ -821,7 +906,13 @@ function exportStl(which) {
   const matOf = which === 'tile' ? (r) => r.M : (r) => displayMatrix(r);
   const count = triCount(recs);
   if (count > 2e6 && !confirm(`That is ${(count / 1e6).toFixed(1)} million triangles (${Math.round(count * 50 / 1e6)} MB). Continue?`)) return;
-  download(which === 'tile' ? 'ltile.stl' : `ltile-${ui.view}.stl`, stl(placedTriangles(recs, matOf)), 'model/stl');
+  let tris;
+  if (which === 'tile') tris = placedTriangles(recs, matOf);
+  else { // back-to-back cancelled parts left out
+    tris = placedTriangles(recs.filter((r) => !isCut(r)), matOf);
+    for (const r of recs) if (isCut(r)) fanInto(tris, backToBack.cuts.get(r.ci), tileMatOf(r));
+  }
+  download(which === 'tile' ? 'ltile.stl' : `ltile-${ui.view}.stl`, stl(tris), 'model/stl');
 }
 
 // ------------------------------------------------------------------ UI wiring
@@ -847,9 +938,11 @@ function syncControls() {
   for (const b of $('toolSeg').children) b.classList.toggle('on', b.dataset.tool === ui.tool);
   $('levelRow').style.display = ui.view === 'tiling' ? '' : 'none';
   $('peelRow').style.display = ui.view === 'tiling' ? '' : 'none';
-  for (const k of ['level', 'peel']) $(k).value = ui[k];
+  $('explodeRow').style.display = ui.view === 'tiling' ? '' : 'none';
+  for (const k of ['level', 'peel', 'explode']) $(k).value = ui[k];
   $('levelVal').textContent = `${ui.level} (${8 ** ui.level} tiles)`;
   $('peelVal').textContent = Math.round(ui.peel * 100) + '%';
+  $('explodeVal').textContent = Math.round(ui.explode * 100) + '%';
   $('flat').checked = ui.flat;
   $('wire').checked = ui.wire;
   $('res').value = String(state.n);
@@ -872,7 +965,8 @@ $('viewSeg').addEventListener('click', (e) => { const v = e.target.dataset?.view
 $('toolSeg').addEventListener('click', (e) => { const t = e.target.dataset?.tool; if (t) setTool(t); });
 $('level').addEventListener('input', (e) => { ui.level = +e.target.value; rebuildMeshes(); syncControls(); saveUI(); });
 $('peel').addEventListener('input', (e) => { ui.peel = +e.target.value; refreshInstances(); syncControls(); saveUI(); });
-$('flat').addEventListener('change', (e) => { ui.flat = e.target.checked; solidMat.flatShading = ui.flat; solidMat.needsUpdate = true; saveUI(); });
+$('explode').addEventListener('input', (e) => { ui.explode = +e.target.value; refreshInstances(); syncControls(); saveUI(); });
+$('flat').addEventListener('change', (e) => { setFlat(e.target.checked); saveUI(); });
 $('wire').addEventListener('change', (e) => { ui.wire = e.target.checked; refreshInstances(); saveUI(); });
 $('undo').addEventListener('click', undo);
 $('redo').addEventListener('click', redo);
@@ -907,7 +1001,7 @@ document.querySelectorAll('#presetBtns button').forEach((b) => b.addEventListene
   // polyhedral presets: flat facets; curvy: smooth. No preset shows the mesh edges.
   ui.flat = name !== 'curvy';
   ui.wire = false;
-  solidMat.flatShading = ui.flat; solidMat.needsUpdate = true;
+  setFlat(ui.flat);
   refreshInstances(); syncControls(); saveUI();
   toast(`${b.textContent} (undo to go back)`);
 }));
@@ -947,7 +1041,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === '1') setView('deco');
   else if (k === '2') setView('tile');
   else if (k === '3') setView('tiling');
-  else if (k === 'h') { ui.flat = !ui.flat; solidMat.flatShading = ui.flat; solidMat.needsUpdate = true; syncControls(); saveUI(); }
+  else if (k === 'h') { setFlat(!ui.flat); syncControls(); saveUI(); }
   else if (k === 'w') { ui.wire = !ui.wire; refreshInstances(); syncControls(); saveUI(); }
   else if (k === 'o') { ui.outlines = !ui.outlines; extras.visible = ui.outlines; syncControls(); saveUI(); }
   else if (k === 'home') resetCamera();
@@ -963,6 +1057,7 @@ window.addEventListener('blur', () => { orbitOverride = false; endStroke(); });
 // ------------------------------------------------------------------ go
 
 buildGeometries();
+computeBackToBack();
 rebuildMeshes();
 resetCamera();
 syncControls();

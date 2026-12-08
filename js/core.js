@@ -869,3 +869,78 @@ export function presetState(name, base) {
   symmetrizeC(s.c);
   return s;
 }
+
+// ---------------------------------------------------------------- back-to-back faces
+//
+// Where two triangles of one surface lie in the same plane facing opposite ways, the region where they
+// overlap encloses no volume: it cancels. tris: [[p, q, r], ...] (outward winding). Returns
+//   cut:  Map(triangle index -> array of convex polygons left of it after cancellation; [] = all gone)
+//   fins: the cancelled polygons (one copy each).
+// Only triangles that actually lose area appear in cut. tol: plane/coordinate tolerance.
+export function cancelBackToBack(tris, tol = 1e-5) {
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const q = (v) => Math.round(v / tol);
+  const groups = new Map();
+  tris.forEach((t, i) => {
+    const n = cross(sub(t[1], t[0]), sub(t[2], t[0])), len = Math.hypot(...n);
+    if (len < 1e-12) return;
+    let u = n.map((v) => v / len), side = 1;
+    const lead = Math.abs(u[0]) > 1e-9 ? u[0] : Math.abs(u[1]) > 1e-9 ? u[1] : u[2];
+    if (lead < 0) { u = u.map((v) => -v); side = -1; }
+    const d = dot(u, t[0]);
+    const key = [...u, d].map(q).join(',');
+    if (!groups.has(key)) groups.set(key, { u, d, pos: [], neg: [] });
+    groups.get(key)[side > 0 ? 'pos' : 'neg'].push(i);
+  });
+  const area = (P) => { let s = 0; for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; s += a[0] * b[1] - a[1] * b[0]; } return s / 2; };
+  // part of convex P on the left of a->b (keep=true) or on the right (keep=false)
+  const clip = (P, a, b, keep) => {
+    const f = (x) => ((b[0] - a[0]) * (x[1] - a[1]) - (b[1] - a[1]) * (x[0] - a[0])) * (keep ? 1 : -1);
+    const out = [];
+    for (let k = 0; k < P.length; k++) {
+      const x = P[k], y = P[(k + 1) % P.length], fx = f(x), fy = f(y);
+      if (fx >= 0) out.push(x);
+      if ((fx > 0 && fy < 0) || (fx < 0 && fy > 0)) { const t = fx / (fx - fy); out.push([x[0] + t * (y[0] - x[0]), x[1] + t * (y[1] - x[1])]); }
+    }
+    return out;
+  };
+  const eps = 1e-9;
+  const cut = new Map(), fins = [];
+  for (const g of groups.values()) {
+    if (!g.pos.length || !g.neg.length) continue;
+    const ax = Math.abs(g.u[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const U = cross(ax, g.u), ul = Math.hypot(...U); U.forEach((v, k) => { U[k] = v / ul; });
+    const V = cross(g.u, U), O = g.u.map((v) => v * g.d);
+    const to2 = (p) => [dot(p, U), dot(p, V)];
+    const to3 = (p) => [0, 1, 2].map((k) => O[k] + p[0] * U[k] + p[1] * V[k]);
+    const poly = (i, ccw) => { const P = tris[i].map(to2); return area(P) < 0 === ccw ? P.reverse() : P; };
+    const overlaps = new Map(); // tri -> [overlap polygons, CCW]
+    for (const i of g.pos) for (const j of g.neg) {
+      let P = poly(i, true);
+      const Q = poly(j, true);
+      for (let k = 0; k < Q.length && P.length; k++) P = clip(P, Q[k], Q[(k + 1) % Q.length], true);
+      if (P.length < 3 || area(P) < eps) continue;
+      fins.push(P.map(to3));
+      for (const t of [i, j]) { if (!overlaps.has(t)) overlaps.set(t, []); overlaps.get(t).push(P); }
+    }
+    for (const [t, list] of overlaps) {
+      let pieces = [poly(t, true)];
+      for (const O2 of list) {
+        const next = [];
+        for (let P of pieces) {
+          for (let k = 0; k < O2.length && P.length >= 3; k++) {
+            const out = clip(P, O2[k], O2[(k + 1) % O2.length], false);
+            if (out.length >= 3 && area(out) > eps) next.push(out);
+            P = clip(P, O2[k], O2[(k + 1) % O2.length], true);
+          }
+        }
+        pieces = next;
+      }
+      const ccwOrig = area(tris[t].map(to2)) > 0;
+      cut.set(t, pieces.map((P) => (ccwOrig ? P : P.slice().reverse()).map(to3)));
+    }
+  }
+  return { cut, fins };
+}
