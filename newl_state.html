@@ -43,8 +43,8 @@
         <button data-tool="push" title="Push: press in along the normal, hold Shift to pull (I)">Push</button>
         <button data-tool="smooth" title="Smooth: relax bumps (S)">Smooth</button>
         <button data-tool="vertex" title="Vertex: drag one vertex (V)" class="on">Vertex</button>
-        <button data-tool="flip" title="Flip quad: click a triangle; it and its neighbour across the nearest edge form a quad, and the quad's diagonal is swapped (E)">Flip quad</button>
-        <button data-tool="subdivide" title="Subdivide: split the clicked triangle into four (neighbours are split to match) (D)">Subdivide</button>
+        <button data-tool="flip" title="Flip quad: click a triangle; it and its neighbor across the nearest edge form a quad, and the quad's diagonal is swapped (E)">Flip quad</button>
+        <button data-tool="subdivide" title="Subdivide: split the clicked triangle into four (neighbors are split to match) (D)">Subdivide</button>
         <button data-tool="delvert" title="Delete vertex: remove an interior vertex and re-triangulate the hole left by its triangles (X)">Delete vertex</button>
         <button data-tool="refine" title="Refine: subdivide all triangles under the brush radius (R)">Refine</button>
         <button data-tool="flatten" title="Flatten: return toward the flat square (F)">Flatten</button>
@@ -77,12 +77,12 @@
       <div class="btns"><button id="regrid" title="Replace the mesh by a regular grid, keeping the shape (drops flips and refinement)">Regrid</button></div>
       <p class="note">Flip quad, Subdivide and Refine change the mesh itself (c stays symmetric: its mirror edge follows). Square edges are never split.<br>Edits to <b class="ta">a</b> or <b class="tb">b</b> change both: b is a turned inside out by
         S(x,y,z) = (y,x,−z). <b class="tc">c</b> stays S-invariant, so a bump on one side of its diagonal is a dent on the other.
-        Square edges stay pinned so neighbours always meet.</p>
+        Square edges stay pinned so neighbors always meet.</p>
     </section>
 
     <section>
       <h2>Display</h2>
-      <label class="row">Colour by
+      <label class="row">Color by
         <select id="colorBy">
           <option value="auto">auto</option><option value="type">decoration (a/b/c)</option>
           <option value="tile">tile</option><option value="both">tile + decoration</option>

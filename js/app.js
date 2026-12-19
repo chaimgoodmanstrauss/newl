@@ -1,7 +1,7 @@
 // Interactive editor for the a/b/c decorations of the 3D chair ("l-tile").
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import * as C from './core.js?v=20261208102505';
+import * as C from './core.js?v=202612141715';
 
 const $ = (id) => document.getElementById(id);
 const STATE_KEY = 'newl.decorations.v1';
@@ -147,7 +147,7 @@ solidMat.onBeforeCompile = (sh) => {
     .replace('#include <color_fragment>',
       '#include <color_fragment>\nif (!gl_FrontFacing) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.06, 0.3), uBackTint); diffuseColor.a *= mix(1.0, 0.25, step(0.001, uBackTint)); }');
 };
-// decorations with cancelled back-to-back parts are drawn from cut copies (vertex colours); the
+// decorations with canceled back-to-back parts are drawn from cut copies (vertex colors); the
 // instanced copies of those decorations stay only for picking (ghostMat draws nothing)
 const cutMat = solidMat.clone();
 cutMat.vertexColors = true;
@@ -214,7 +214,7 @@ function syncGeometry(touched) {
 let layout = null;
 let meshes = []; // { type, sign, solid, wire, recs }
 let visibleRecs = []; // every placed decoration of the visible tiles (what brushes act on)
-let shownRecs = []; // those actually drawn / exported: visibleRecs minus cancelled coincident faces
+let shownRecs = []; // those actually drawn / exported: visibleRecs minus canceled coincident faces
 let cancelledCount = 0;
 const extras = new THREE.Group(); // outlines, labels
 world.add(extras);
@@ -260,8 +260,8 @@ function displayMatrix(r) {
 
 const toThree = (M) => new THREE.Matrix4().set(...M[0], ...M[1], ...M[2], ...M[3]);
 
-// Distinguish decorations on: a, b, c in their own colours (in the tiling, mixed into each tile's hue);
-// off: every decoration of a tile in that tile's one colour
+// Distinguish decorations on: a, b, c in their own colors (in the tiling, mixed into each tile's hue);
+// off: every decoration of a tile in that tile's one color
 function colorFor(r) {
   const mode = !ui.distinct ? 'tile' : ui.view === 'tiling' ? 'both' : 'type';
   if (mode === 'type') return TYPE_COLOR[r.type];
@@ -313,7 +313,7 @@ function updateWire() { for (const m of meshes) m.wire.visible = wireOn(); if (c
 // ------------------------------------------------------------------ back-to-back cancellation
 // Within one tile's surface, coplanar faces facing opposite ways cancel where they overlap (zero
 // volume). Computed once in the tile frame and applied to every tile; dropped from the STL and drawn
-// as light grey translucent planes. Internal faces between tiles are not considered.
+// as light gray translucent planes. Internal faces between tiles are not considered.
 let backToBack = null; // { cuts: Map(chair index -> [polygons, tile frame]), fins: [polygons, tile frame] }
 const cutGroup = new THREE.Group();
 world.add(cutGroup);
@@ -493,7 +493,7 @@ function pick() {
 const rows3 = (m3) => { const e = m3.elements; return [[e[0], e[3], e[6]], [e[1], e[4], e[7]], [e[2], e[5], e[8]]]; };
 const mul3 = (A, B) => A.map((row) => [0, 1, 2].map((j) => row[0] * B[0][j] + row[1] * B[1][j] + row[2] * B[2][j]));
 
-// Brush centre expressed in the stored decoration frames, for every decoration of the touched tile.
+// Brush center expressed in the stored decoration frames, for every decoration of the touched tile.
 function stampsFor(hit) {
   const out = [];
   for (const rec of visibleRecs) {
@@ -910,7 +910,7 @@ function exportStl(which) {
   if (count > 2e6 && !confirm(`That is ${(count / 1e6).toFixed(1)} million triangles (${Math.round(count * 50 / 1e6)} MB). Continue?`)) return;
   let tris;
   if (which === 'tile') tris = placedTriangles(recs, matOf);
-  else { // back-to-back cancelled parts left out
+  else { // back-to-back canceled parts left out
     tris = placedTriangles(recs.filter((r) => !isCut(r)), matOf);
     for (const r of recs) if (isCut(r)) fanInto(tris, backToBack.cuts.get(r.ci), tileMatOf(r));
   }

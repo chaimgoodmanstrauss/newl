@@ -212,7 +212,7 @@ export function orientFacets(facetsIn) {
       const k = [key3(p), key3(q)].sort().join('|');
       for (const gi of edgeOwners.get(k)) {
         if (done[gi]) continue;
-        // neighbour must contain q>p, not p>q
+        // neighbor must contain q>p, not p>q
         if (directed(facets[gi]).has(key3(p) + '>' + key3(q))) facets[gi].reverse();
         done[gi] = true;
         queue.push(gi);
@@ -237,7 +237,7 @@ export const LTILE_FACETS = orientFacets(LTILE_FACETS_RAW);
 //      the rest positions, so c's rest/topology must be swap-symmetric, with no triangle straddling
 //      the diagonal x = y (it stays a union of edges; diagonal edges are never flipped).
 // Boundary vertices (pin) are pinned and boundary edges are never split or flipped, so the square
-// edges stay exactly the base grid and neighbouring decorations always meet.
+// edges stay exactly the base grid and neighboring decorations always meet.
 
 export const EDGE_TAPER = 0.15;
 const key2 = (x, y) => Math.round(x * 1e6) + ',' + Math.round(y * 1e6);
@@ -577,7 +577,7 @@ export function deleteVertex(m, v) {
   try { return makeMesh(m.type, rest, Uint32Array.from(keep, (i) => remap[i]), pos); } catch { return 'Deleting that vertex would break c’s symmetry'; }
 }
 
-// Triangles whose centroid lies within r of the stamp centre (plus `always`, a triangle index or -1).
+// Triangles whose centroid lies within r of the stamp center (plus `always`, a triangle index or -1).
 export function trianglesNear(m, center, r, always = -1) {
   const P = m.pos, out = [];
   for (let t = 0; t < m.tri.length / 3; t++) {
@@ -691,7 +691,7 @@ export function cIsSymmetric(c) {
 
 // ---------------------------------------------------------------- brushes
 //
-// A stamp is the brush centre expressed in a stored decoration's frame:
+// A stamp is the brush center expressed in a stored decoration's frame:
 //   { store: 'a'|'c', center: [x,y,z], vec: 3x3 (world vector -> store vector), nsign: ±1 }
 // nsign is the sign that turns the stored mesh's outward normal into the outward
 // normal of the instance the user is touching (b instances and the mirrored half
@@ -782,7 +782,7 @@ export function grabMove(state, g, deltaWorld) {
   return touched;
 }
 
-// Single-vertex drag: the interior vertex of the stamp's store nearest its centre,
+// Single-vertex drag: the interior vertex of the stamp's store nearest its center,
 // moved rigidly (weight 1). For c, the mirrored stamp moves the partner vertex too.
 export function nearestInterior(state, st) {
   const mesh = state[st.store], pos = mesh.pos, [cx, cy, cz] = st.center;
@@ -875,7 +875,7 @@ export function presetState(name, base) {
 // Where two triangles of one surface lie in the same plane facing opposite ways, the region where they
 // overlap encloses no volume: it cancels. tris: [[p, q, r], ...] (outward winding). Returns
 //   cut:  Map(triangle index -> array of convex polygons left of it after cancellation; [] = all gone)
-//   fins: the cancelled polygons (one copy each).
+//   fins: the canceled polygons (one copy each).
 // Only triangles that actually lose area appear in cut. tol: plane/coordinate tolerance.
 export function cancelBackToBack(tris, tol = 1e-5) {
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

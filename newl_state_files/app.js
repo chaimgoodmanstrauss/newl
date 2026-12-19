@@ -393,7 +393,7 @@ function pick() {
 const rows3 = (m3) => { const e = m3.elements; return [[e[0], e[3], e[6]], [e[1], e[4], e[7]], [e[2], e[5], e[8]]]; };
 const mul3 = (A, B) => A.map((row) => [0, 1, 2].map((j) => row[0] * B[0][j] + row[1] * B[1][j] + row[2] * B[2][j]));
 
-// Brush centre expressed in the stored decoration frames, for every decoration of the touched tile.
+// Brush center expressed in the stored decoration frames, for every decoration of the touched tile.
 function stampsFor(hit) {
   const out = [];
   for (const rec of visibleRecs) {
